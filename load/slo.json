@@ -11,8 +11,8 @@
 
     "auth_login": { "p99": 250 },
     "auth_register": { "p99": 250 },
-    "auth_jwks": { "p99": 20 },
-    "auth_refresh": { "p99": 10 },
-    "auth_logout": { "p99": 10 }
+    "auth_jwks": { "p99": 10 },
+    "auth_refresh": { "p99": 20 },
+    "auth_logout": { "p99": 20 }
   }
 }

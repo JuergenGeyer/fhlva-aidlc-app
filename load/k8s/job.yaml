@@ -25,7 +25,7 @@ spec:
       containers:
         - name: k6
           image: docker.io/grafana/k6:2.3.0
-          args: ["run", "/load/script.js"]
+          args: ["run", "-e", "PROFILE=auth", "/load/script.js"]
           workingDir: /load
           envFrom:
             - configMapRef:

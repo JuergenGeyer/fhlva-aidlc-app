@@ -102,6 +102,18 @@ export function buildScenario(profile, env) {
       maxVUs: vus(peak * 20),
     }),
 
+    // The auth-service alone: RATE auth journeys per second (login, JWKS,
+    // refresh, logout, sometimes register) against the auth SLOs in slo.json.
+    auth: () => ({
+      executor: 'constant-arrival-rate',
+      exec: 'authJourney',
+      rate,
+      timeUnit: '1s',
+      duration: capDuration('auth', env.DURATION || '2m', 30 * 60),
+      preAllocatedVUs: vus(rate * 2),
+      maxVUs: vus(rate * 20),
+    }),
+
     // Short check for pipelines and canaries; thresholds abort on failure.
     gate: () => ({
       executor: 'constant-arrival-rate',
