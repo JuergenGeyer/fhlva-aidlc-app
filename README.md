@@ -235,19 +235,12 @@ After the first deploy, run `postgres-init/init.sql` against the in-cluster Post
 
 ```bash
 # Wait for PostgreSQL pod to be ready
-kubectl wait --for=condition=ready pod -l app.kubernetes.io/name=postgresql \
-  -n beer-tracker --timeout=120s
+kubectl wait --for=condition=ready pod -l app.kubernetes.io/name=postgresql -n beer-tracker --timeout=120s
 
 # Copy the init SQL into the PostgreSQL pod and run it
-kubectl cp postgres-init/init.sql beer-tracker/$(kubectl get pod \
-  -l app.kubernetes.io/name=postgresql -n beer-tracker \
-  -o jsonpath='{.items[0].metadata.name}'):/tmp/init.sql \
-  -n beer-tracker
+kubectl cp postgres-init/init.sql beer-tracker/$(kubectl get pod -l app.kubernetes.io/name=postgresql -n beer-tracker -o jsonpath='{.items[0].metadata.name}'):/tmp/init.sql -n beer-tracker
 
-kubectl exec -n beer-tracker \
-  $(kubectl get pod -l app.kubernetes.io/name=postgresql \
-    -n beer-tracker -o jsonpath='{.items[0].metadata.name}') -- \
-  psql -U postgres -f /tmp/init.sql
+kubectl exec -n beer-tracker $(kubectl get pod -l app.kubernetes.io/name=postgresql -n beer-tracker -o jsonpath='{.items[0].metadata.name}') -- env "PGPASSWORD=ENTERPASSWORD" psql -U postgres -f /tmp/init.sql
 ```
 
 ### Verification
@@ -263,8 +256,7 @@ All pods should reach `Running` status.
 The ingress controller is reachable at `$(minikube ip)` on port 80. On **Linux or WSL2**, that IP is only accessible within the VM/subsystem. Forward the ingress controller port to your local machine instead:
 
 ```bash
-kubectl port-forward -n ingress-nginx \
-  service/ingress-nginx-controller 8080:80
+kubectl port-forward -n ingress-nginx service/ingress-nginx-controller 8080:80
 ```
 
 Leave this running, then open `http://localhost:8080` in your browser. All ingress routes are available through the single forwarded port:
@@ -347,27 +339,56 @@ az account set --subscription <subscription-id-or-name>
    openssl genrsa -out secrets/auth-rs256-private-key.pem 2048
    ```
 
+1.5 Azure stuff
+
+   ```bash
+   # azure mager protokoll kalendarwoche
+   # (für 2) zuerst in portal.azure.com
+   # prerquisites: deployment auf germany-west-central muss erlaubt sein in die einstellung, falls nicht --> GG
+   # --> create new resource group --> create button
+   # resource-guards-2, germany-west-central dann unten review+create
+   # dann gehts zu resource-guard-2 zum anschaun
+
+   ## danach oben in da suche, log analytics workspace suchen und eine erstellen
+   # und die resource-group vo vorher auswählen dann wieder review+create
+   # nachdems deployed ist de log-analytics-guard 2 als namen verweden für die befehle da unten
+   # <deployment-resource-group-name> --> resource-guards-2
+   # <log-analytics-workspace-name> --> log-analytics-guards-2
+
+   # (für 3) um dann unten das <terraform-resource-group-name> --storage-account <globally-unique-name> zu machen:
+   # 2te Resource gruppe erstellen --> terraform-resource-guards-2
+   # storage account erstellen --> 
+   # - terraform resource group auswählen
+   # - storageguards2 (unqiue name)
+   # - azure block storage
+   # - standard lassen
+   # - locally redudancy storage LRS auswählen, brauchen keine geo dings
+   # review+create
+
+   # deployment wird gestartet und dann beim befehl richtig namen reinkopiern unten den
+
+   # (für 5)
+   # subcription id getten mit az account list --output table und diese dann in das file kopiern (main-tf)
+   # in backend tf
+   # - storage accounts eingeben
+   # und nu a paar mehr sachen in irgendwelche files geben samma nu ned so weitgit git
+   
+
+
+   ```
+
 2. Create the resource group and Log Analytics workspace. Terraform reads these but does not create them:
 
    ```bash
-   az group create \
-     --name <deployment-resource-group-name> \
-     --location germanywestcentral
+   az group create --name <deployment-resource-group-name> --location germanywestcentral
 
-   az monitor log-analytics workspace create \
-     --resource-group <deployment-resource-group-name> \
-     --workspace-name <log-analytics-workspace-name> \
-     --location germanywestcentral
+   az monitor log-analytics workspace create --resource-group <deployment-resource-group-name> --workspace-name <log-analytics-workspace-name> --location germanywestcentral
    ```
 
 3. Bootstrap the remote state storage account (one-time):
 
    ```bash
-   scripts/bootstrap-tf-state.sh \
-     --resource-group  <terraform-resource-group-name> \
-     --storage-account <globally-unique-name> \
-     --container       tfstate \
-     --location        germanywestcentral
+   scripts/bootstrap-tf-state.sh --resource-group  <terraform-resource-group-name> --storage-account <globally-unique-name> --container tfstate  --location germanywestcentral
    ```
 
 4. Fill in the two placeholder values in the stage files before first init:
