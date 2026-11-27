@@ -45,7 +45,7 @@ spec:
     # --- Image tags: this is what a release changes ---
     auth-service:
       image:
-        tag: v2
+        tag: v3
       env:
         FEATURE_STRONG_PASSWORD_HASH: "true"
     beer-tracking-service:
