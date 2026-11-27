@@ -11,7 +11,7 @@ rem attached to the Compose network and targets nginx directly
 rem (http://nginx:80). No local k6 installation needed.
 rem
 rem Environment variables passed through to k6 (all optional):
-rem   PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO RUN_NAME SLO_FILE
+rem   PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO REGISTER_RATIO RUN_NAME SLO_FILE
 rem   BASE_URL AUTH_URL TRACKING_URL STATISTICS_URL NOTIFICATIONS_URL
 rem
 rem Script settings:
@@ -70,7 +70,7 @@ rem "-e NAME" without a value makes the engine copy the variable from this
 rem environment into the container, so values need no extra quoting.
 rem k6 run exposes container environment variables to the script as __ENV.
 set "ENV_ARGS="
-for %%v in (PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO RUN_NAME SLO_FILE BASE_URL AUTH_URL TRACKING_URL STATISTICS_URL NOTIFICATIONS_URL) do (
+for %%v in (PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO REGISTER_RATIO RUN_NAME SLO_FILE BASE_URL AUTH_URL TRACKING_URL STATISTICS_URL NOTIFICATIONS_URL) do (
   if defined %%v call set "ENV_ARGS=%%ENV_ARGS%% -e %%v"
 )
 
@@ -92,7 +92,7 @@ echo(Runs grafana/k6 in a container attached to the Compose network and targets
 echo(nginx directly ^(http://nginx:80^). No local k6 installation needed.
 echo(
 echo(Environment variables passed through to k6 ^(all optional^):
-echo(  PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO RUN_NAME SLO_FILE
+echo(  PROFILE RATE DURATION SPIKE_FACTOR USERS WRITE_RATIO REGISTER_RATIO RUN_NAME SLO_FILE
 echo(  BASE_URL AUTH_URL TRACKING_URL STATISTICS_URL NOTIFICATIONS_URL
 echo(
 echo(Script settings:

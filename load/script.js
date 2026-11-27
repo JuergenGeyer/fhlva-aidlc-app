@@ -20,16 +20,33 @@ const URLS = {
 };
 const USERS = Math.min(Number(__ENV.USERS || 20), 500);
 const WRITE_RATIO = Number(__ENV.WRITE_RATIO || 0.3);
-// Entries each user gets in setup (history before the measured load). 1 = just enough for warm
-// statistics. Real users have hundreds; raise it to see costs that grow with a user's data.
-const SEED_ENTRIES = Math.min(Math.max(Number(__ENV.SEED_ENTRIES || 1), 1), 200);
 const PASSWORD = 'load-test-password';
+// auth-service endpoints used by the auth journey (PROFILE=auth). Adjust them
+// here if your AuthController uses different paths.
+const AUTH_PATHS = {
+  jwks: '/auth/.well-known/jwks.json',
+  refresh: '/auth/refresh',
+  logout: '/auth/logout',
+};
+// Share of auth-journey iterations that also register a brand-new user, so
+// auth_register gets samples without filling the database too quickly.
+const REGISTER_RATIO = Number(__ENV.REGISTER_RATIO || 0.1);
 // A request slower than this counts as failed, so a hanging dependency shows up as an
 // error-rate violation instead of a stuck run.
 const REQUEST_TIMEOUT = __ENV.REQUEST_TIMEOUT || '10s';
 const SLO = JSON.parse(open(__ENV.SLO_FILE || './slo.json'));
 
 // --- Options ------------------------------------------------------------------
+
+// Steps per journey, so thresholds() can skip SLOs for steps a profile never runs.
+const AUTH_STEPS = ['auth_login', 'auth_register', 'auth_jwks', 'auth_refresh', 'auth_logout'];
+const NEWCOMER_STEPS = ['auth_register', 'auth_login', 'tracking_create', 'statistics_me_first'];
+
+function stepRunsIn(step, profile) {
+  if (profile === 'auth') return AUTH_STEPS.includes(step);
+  if (profile === 'newcomers') return NEWCOMER_STEPS.includes(step);
+  return !AUTH_STEPS.includes(step); // visit profiles
+}
 
 function thresholds() {
   // The gate profile stops as soon as an SLO is clearly violated.
@@ -42,6 +59,9 @@ function thresholds() {
     http_req_failed: [rule(PROFILE === 'smoke' ? 'rate==0' : `rate<${SLO.errorRate}`)],
   };
   for (const [step, slo] of Object.entries(SLO.steps || {})) {
+    // Only steps this profile actually runs: a threshold without samples shows
+    // as "passed" with 0s values and would hide a missing step.
+    if (!stepRunsIn(step, PROFILE)) continue;
     const rules = [];
     if (slo.p95) rules.push(rule(`p(95)<${slo.p95}`));
     if (slo.p99) rules.push(rule(`p(99)<${slo.p99}`));
@@ -50,7 +70,8 @@ function thresholds() {
   if (PROFILE === 'newcomers') {
     // Not SLOs: always-true thresholds, only so the summary lists these steps.
     for (const step of ['auth_register', 'auth_login', 'statistics_me_first']) {
-      t[`http_req_duration{name:${step}}`] = ['max>=0'];
+      const key = `http_req_duration{name:${step}}`;
+      if (!t[key]) t[key] = ['max>=0'];
     }
   }
   return t;
@@ -97,6 +118,22 @@ function expiry(token) {
   return JSON.parse(encoding.b64decode(payload, 'rawurl', 's')).exp;
 }
 
+// Name of the refresh-token cookie set by AuthController.
+const REFRESH_COOKIE = 'refreshToken';
+
+// Value of a cookie from a response's Set-Cookie headers, or null.
+function cookieValue(res, name) {
+  const c = res.cookies[name];
+  return c && c.length ? c[0].value : null;
+}
+
+// Adds the refresh-token cookie as a plain Cookie header, so it is sent even
+// over HTTP although the service marks it Secure.
+function withCookie(p, refreshToken) {
+  p.headers.Cookie = `${REFRESH_COOKIE}=${refreshToken}`;
+  return p;
+}
+
 function createEntry(token, name = 'tracking_create', extra) {
   const body = {
     beerName: `Load Lager ${Math.floor(Math.random() * 10)}`,
@@ -126,7 +163,7 @@ export function setup() {
     }
     // One entry and one statistics call per user, so the measured load starts
     // with warm statistics caches instead of the first-access refresh path.
-    for (let e = 0; e < SEED_ENTRIES; e++) createEntry(token, 'setup_create', setupTag);
+    createEntry(token, 'setup_create', setupTag);
     http.get(`${URLS.statistics}/statistics/me`, params('setup_statistics', token, setupTag));
     users.push({ email, token, exp: expiry(token) });
   }
@@ -187,9 +224,65 @@ export function visit(data) {
     if (res.status === 401) session.renewAt = 0; // token rejected: renew next time
   }
 
-  // smoke only: it uses constant VUs, so this paces each VU to about one visit per second
-  // the other profiles get their pacing from the executor, not from think time
   if (PROFILE === 'smoke') sleep(1);
+}
+
+// The auth-service on its own: log in, fetch the JWKS, refresh the token, log out.
+// Uses the setup() user pool; a REGISTER_RATIO share of iterations also
+// registers a new user. Step names match the auth SLOs in slo.json:
+//   expensive (p99 < 250 ms): auth_login, auth_register
+//   cheap     (p99 <  10 ms): auth_jwks, auth_refresh, auth_logout
+export function authJourney(data) {
+  runName = data.runName;
+  const extra = { script: 'beertracker-auth' };
+  const user = data.users[(exec.vu.idInTest - 1) % data.users.length];
+
+  if (Math.random() < REGISTER_RATIO) {
+    const email = `load-${data.runId}-auth-${exec.vu.idInTest}-${exec.vu.iterationInScenario}@example.com`;
+    ok(register(email, 'auth_register', extra), 'auth_register');
+  }
+
+  const loginRes = http.post(
+    `${URLS.auth}/auth/login`,
+    JSON.stringify({ email: user.email, password: PASSWORD }),
+    params('auth_login', null, extra),
+  );
+  if (!ok(loginRes, 'auth_login')) return;
+  const accessToken = loginRes.json('accessToken');
+  // The auth-service sets the refresh token as a Secure cookie. Over plain HTTP
+  // (http://nginx:80) k6, like a browser, never sends a Secure cookie back, so
+  // refresh would always answer 401 and logout would do nothing. Read the
+  // cookie from the response and send it explicitly instead.
+  let refreshToken = cookieValue(loginRes, REFRESH_COOKIE);
+  if (!check(refreshToken, { 'auth_login sets refresh cookie': (t) => !!t })) return;
+
+  ok(http.get(`${URLS.auth}${AUTH_PATHS.jwks}`, params('auth_jwks', null, extra)), 'auth_jwks');
+
+  const refreshRes = http.post(
+    `${URLS.auth}${AUTH_PATHS.refresh}`,
+    null,
+    withCookie(params('auth_refresh', accessToken, extra), refreshToken),
+  );
+  ok(refreshRes, 'auth_refresh');
+  let newToken = null;
+  if (refreshRes.status === 200) {
+    // refresh rotates the refresh token: log out with the new one
+    refreshToken = cookieValue(refreshRes, REFRESH_COOKIE) || refreshToken;
+    try {
+      newToken = refreshRes.json('accessToken');
+    } catch (e) {
+      // no JSON body: log out with the login token instead
+    }
+  }
+
+  ok(
+    http.post(
+      `${URLS.auth}${AUTH_PATHS.logout}`,
+      null,
+      withCookie(params('auth_logout', newToken || accessToken, extra), refreshToken),
+    ),
+    'auth_logout',
+  );
 }
 
 // A brand-new user: register, log in, log one beer, open statistics.

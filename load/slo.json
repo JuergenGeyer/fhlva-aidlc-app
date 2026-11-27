@@ -7,6 +7,12 @@
     "statistics_global": { "p95": 1000 },
     "tracking_list": { "p95": 1000 },
     "tracking_create": { "p95": 1000 },
-    "notifications_list": { "p95": 1000 }
+    "notifications_list": { "p95": 1000 },
+
+    "auth_login": { "p99": 250 },
+    "auth_register": { "p99": 250 },
+    "auth_jwks": { "p99": 20 },
+    "auth_refresh": { "p99": 10 },
+    "auth_logout": { "p99": 10 }
   }
 }
