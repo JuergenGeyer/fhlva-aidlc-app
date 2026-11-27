@@ -62,7 +62,7 @@ spec:
       # The same block works for every service chart.
       canary:
         enabled: false
-        tag: v2
+        tag: latest
         replicas: 1
         env: {}
     frontend:

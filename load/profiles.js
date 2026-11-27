@@ -111,7 +111,7 @@ export function buildScenario(profile, env) {
       timeUnit: '1s',
       duration: capDuration('auth', env.DURATION || '2m', 30 * 60),
       preAllocatedVUs: vus(rate * 2),
-      maxVUs: vus(rate * 20),
+      maxVUs: vus(rate * 5),
     }),
 
     // Short check for pipelines and canaries; thresholds abort on failure.

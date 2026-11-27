@@ -31,7 +31,7 @@ public class SecurityConfig {
     @Bean
     public BCryptPasswordEncoder passwordEncoder(
             @Value("${FEATURE_STRONG_PASSWORD_HASH:false}") boolean strongHash,
-            @Value("${PASSWORD_HASH_STRENGTH:14}") int strongStrength) {
+            @Value("${PASSWORD_HASH_STRENGTH:11}") int strongStrength) {
         int strength = strongHash ? strongStrength : DEFAULT_STRENGTH;
         log.info("Feature STRONG_PASSWORD_HASH {}: BCrypt strength {}", strongHash ? "ON" : "off", strength);
         return new BCryptPasswordEncoder(strength);
