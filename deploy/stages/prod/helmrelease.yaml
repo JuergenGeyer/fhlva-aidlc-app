@@ -34,7 +34,7 @@ spec:
   # Runs the chart's Helm tests (the k6 gate) after every install/upgrade.
   # A failing test counts as a failed release and triggers the rollback above.
   test:
-    enable: false
+    enable: true
   values:
     namespace:
       create: false
@@ -48,6 +48,7 @@ spec:
         tag: v3
       env:
         FEATURE_STRONG_PASSWORD_HASH: "true"
+        PASSWORD_HASH_STRENGTH: "12"
     beer-tracking-service:
       image:
         tag: latest
