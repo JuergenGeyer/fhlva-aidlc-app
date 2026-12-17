@@ -48,7 +48,7 @@ spec:
         tag: v3
       env:
         FEATURE_STRONG_PASSWORD_HASH: "true"
-        PASSWORD_HASH_STRENGTH: "12"
+        PASSWORD_HASH_STRENGTH: "14"
     beer-tracking-service:
       image:
         tag: latest
